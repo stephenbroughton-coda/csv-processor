@@ -1,0 +1,122 @@
+import type { SeparatorChoice, TemplateDraft } from './types';
+
+const TOKEN = /\{\{\s*([^}]+?)\s*\}\}/g;
+
+export function separatorText(choice: SeparatorChoice): string {
+  switch (choice) {
+    case 'newline':
+      return '\n';
+    case 'comma-newline':
+      return ',\n';
+    case 'none':
+      return '';
+  }
+}
+
+export function quoteSqlString(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
+export function quoteIdent(name: string): string {
+  return `"${name.replaceAll('"', '""')}"`;
+}
+
+type Scope = {
+  headers: string[];
+  values?: string[];
+  index?: number;
+  rowsText?: string;
+};
+
+function substitute(template: string, scope: Scope, unknown: Set<string>): string {
+  return template.replace(TOKEN, (match, raw: string) => {
+    const token = raw.trim();
+    if (token === 'rows') {
+      if (scope.rowsText === undefined) {
+        unknown.add('rows');
+        return match;
+      }
+      return scope.rowsText;
+    }
+    if (token === '$columns') {
+      return scope.headers.map(quoteIdent).join(', ');
+    }
+    if (token === '$index' || token === '$index0') {
+      if (scope.index === undefined) {
+        unknown.add(token);
+        return match;
+      }
+      return token === '$index' ? String(scope.index + 1) : String(scope.index);
+    }
+
+    const asSql = token.startsWith('sql:');
+    const name = (asSql ? token.slice(4) : token).trim();
+    if (!scope.values) {
+      unknown.add(name || token);
+      return match;
+    }
+    const columnIndex = scope.headers.indexOf(name);
+    if (columnIndex === -1) {
+      unknown.add(name || token);
+      return match;
+    }
+    const value = scope.values[columnIndex] ?? '';
+    return asSql ? quoteSqlString(value) : value;
+  });
+}
+
+export function renderTemplate(options: {
+  wrapper: string;
+  rowTemplate: string;
+  separator: string;
+  headers: string[];
+  rows: string[][];
+}): { text: string; unknown: string[] } {
+  if (options.wrapper.trim() === '' && options.rowTemplate.trim() === '') {
+    return { text: '', unknown: [] };
+  }
+
+  const unknown = new Set<string>();
+  const renderedRows = options.rows.map((values, index) =>
+    substitute(
+      options.rowTemplate,
+      { headers: options.headers, values, index },
+      unknown,
+    ),
+  );
+  const rowsText = renderedRows.join(options.separator);
+  const text =
+    options.wrapper.trim() === ''
+      ? rowsText
+      : substitute(
+          options.wrapper,
+          { headers: options.headers, rowsText },
+          unknown,
+        );
+  return { text, unknown: [...unknown].sort() };
+}
+
+export function wrapperMissingRows(wrapper: string): boolean {
+  return wrapper.trim() !== '' && !/\{\{\s*rows\s*\}\}/.test(wrapper);
+}
+
+function valuePlaceholders(headers: string[]): string {
+  if (headers.length === 0) return '';
+  return headers.map((header) => `{{sql:${header}}}`).join(', ');
+}
+
+export function postgresMultiRowInsert(headers: string[]): TemplateDraft {
+  return {
+    wrapper: 'INSERT INTO table_name ({{$columns}})\nVALUES\n{{rows}};',
+    rowTemplate: `(${valuePlaceholders(headers)})`,
+    separator: 'comma-newline',
+  };
+}
+
+export function postgresPerRowInsert(headers: string[]): TemplateDraft {
+  return {
+    wrapper: '',
+    rowTemplate: `INSERT INTO table_name ({{$columns}}) VALUES (${valuePlaceholders(headers)});`,
+    separator: 'newline',
+  };
+}
