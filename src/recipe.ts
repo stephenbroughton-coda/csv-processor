@@ -86,6 +86,7 @@ const SEPARATORS = new Set<SeparatorChoice>([
   'newline',
   'comma-newline',
   'none',
+  'custom',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -164,16 +165,17 @@ function readMappings(value: unknown): ValueMapping[] {
 
 function readTemplate(value: unknown): TemplateDraft {
   if (!isRecord(value)) {
-    return { wrapper: '', rowTemplate: '', separator: 'newline' };
+    return { wrapper: '', rowTemplate: '', separator: 'newline', customSeparator: '' };
   }
   const separator = value.separator ?? 'newline';
   if (typeof separator !== 'string' || !SEPARATORS.has(separator as SeparatorChoice)) {
-    throw new Error('Template separator must be newline, comma-newline, or none.');
+    throw new Error('Template separator must be newline, comma-newline, none, or custom.');
   }
   return {
     wrapper: typeof value.wrapper === 'string' ? value.wrapper : '',
     rowTemplate: typeof value.rowTemplate === 'string' ? value.rowTemplate : '',
     separator: separator as SeparatorChoice,
+    customSeparator: readOptionalString(value.customSeparator, 'Template delimiter'),
   };
 }
 

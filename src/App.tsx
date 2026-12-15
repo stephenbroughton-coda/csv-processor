@@ -29,7 +29,7 @@ import {
   postgresMultiRowInsert,
   postgresPerRowInsert,
   renderTemplate,
-  separatorText,
+  resolveSeparator,
   wrapperMissingRows,
 } from './template';
 import type { ColumnSpec, Delimiter, SeparatorChoice, TemplateDraft } from './types';
@@ -109,6 +109,7 @@ export function App() {
   const [wrapper, setWrapper] = useState('');
   const [rowTemplate, setRowTemplate] = useState('');
   const [separator, setSeparator] = useState<SeparatorChoice>('newline');
+  const [customSeparator, setCustomSeparator] = useState('');
   const [stagedRecipe, setStagedRecipe] = useState<TransformationRecipe | null>(
     null,
   );
@@ -159,7 +160,7 @@ export function App() {
     const rendered = renderTemplate({
       wrapper,
       rowTemplate,
-      separator: separatorText(separator),
+      separator: resolveSeparator(separator, customSeparator),
       headers: transformed.headers,
       rows: transformed.rows.slice(0, PREVIEW_ROWS),
     });
@@ -167,7 +168,15 @@ export function App() {
       ...rendered,
       hiddenRows: Math.max(0, transformed.rows.length - PREVIEW_ROWS),
     };
-  }, [parsed, validation.errors.length, wrapper, rowTemplate, separator, transformed]);
+  }, [
+    parsed,
+    validation.errors.length,
+    wrapper,
+    rowTemplate,
+    separator,
+    customSeparator,
+    transformed,
+  ]);
 
   const markCopied = (target: string) => {
     setCopiedTarget(target);
@@ -188,6 +197,7 @@ export function App() {
     wrapper,
     rowTemplate,
     separator,
+    customSeparator,
   });
 
   const loadFile = (file: File) => {
@@ -283,6 +293,7 @@ export function App() {
       setWrapper(result.recipe.template.wrapper);
       setRowTemplate(result.recipe.template.rowTemplate);
       setSeparator(result.recipe.template.separator);
+      setCustomSeparator(result.recipe.template.customSeparator);
       setErrorMessage(null);
       if (!parsed || parsed.headers.length === 0) {
         setStagedRecipe(result.recipe);
@@ -310,7 +321,7 @@ export function App() {
     renderTemplate({
       wrapper,
       rowTemplate,
-      separator: separatorText(separator),
+      separator: resolveSeparator(separator, customSeparator),
       headers: transformed.headers,
       rows: transformed.rows,
     });
@@ -933,6 +944,7 @@ export function App() {
               setWrapper(draft.wrapper);
               setRowTemplate(draft.rowTemplate);
               setSeparator(draft.separator);
+              setCustomSeparator(draft.customSeparator);
             }}
           >
             PostgreSQL INSERT
@@ -946,6 +958,7 @@ export function App() {
               setWrapper(draft.wrapper);
               setRowTemplate(draft.rowTemplate);
               setSeparator(draft.separator);
+              setCustomSeparator(draft.customSeparator);
             }}
           >
             One INSERT per row
@@ -995,8 +1008,27 @@ export function App() {
             <option value='newline'>New line</option>
             <option value='comma-newline'>Comma, then a new line</option>
             <option value='none'>Nothing</option>
+            <option value='custom'>Custom text</option>
           </select>
         </div>
+        {separator === 'custom' && (
+          <div className='field'>
+            <label htmlFor='custom-separator'>Delimiter</label>
+            <input
+              id='custom-separator'
+              className='mono'
+              spellCheck={false}
+              placeholder=' | '
+              value={customSeparator}
+              onChange={(event) => setCustomSeparator(event.target.value)}
+            />
+            <small className='help-text'>
+              Inserted between rows only, never before the first row or after
+              the last. Write <code>\n</code> for a new line and <code>\t</code>{' '}
+              for a tab.
+            </small>
+          </div>
+        )}
         <ul className='placeholder-list'>
           <li>
             <code>{'{{Column Name}}'}</code> inserts the cell as-is.

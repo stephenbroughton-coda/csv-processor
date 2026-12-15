@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { applyTransform } from './columns';
 import {
+  decodeSeparator,
   postgresMultiRowInsert,
   postgresPerRowInsert,
   quoteIdent,
   quoteSqlString,
   renderTemplate,
+  resolveSeparator,
   separatorText,
   wrapperMissingRows,
 } from './template';
@@ -49,7 +51,7 @@ describe('renderTemplate', () => {
     const rendered = renderTemplate({
       wrapper: draft.wrapper,
       rowTemplate: draft.rowTemplate,
-      separator: separatorText(draft.separator),
+      separator: resolveSeparator(draft.separator, draft.customSeparator),
       headers: transformed.headers,
       rows: transformed.rows,
     });
@@ -68,7 +70,7 @@ VALUES
     const rendered = renderTemplate({
       wrapper: draft.wrapper,
       rowTemplate: `${draft.rowTemplate} {{missing}} {{$index}}`,
-      separator: separatorText(draft.separator),
+      separator: resolveSeparator(draft.separator, draft.customSeparator),
       headers: ['id'],
       rows: [['u1'], ['u2']],
     });
@@ -90,6 +92,31 @@ INSERT INTO table_name ("id") VALUES ('u2'); {{missing}} 2`,
         rows: [['1'], ['2']],
       }),
     ).toEqual({ text: '', unknown: [] });
+  });
+
+  it('places a custom delimiter only between rows', () => {
+    const rendered = renderTemplate({
+      wrapper: 'BEGIN\n{{rows}}\nEND',
+      rowTemplate: '{{code}}',
+      separator: resolveSeparator('custom', ' | '),
+      headers: ['code'],
+      rows: [['a'], ['b'], ['c']],
+    });
+
+    expect(rendered.unknown).toEqual([]);
+    expect(rendered.text).toBe('BEGIN\na | b | c\nEND');
+    expect(rendered.text.startsWith(' | ')).toBe(false);
+    expect(rendered.text.endsWith(' | ')).toBe(false);
+  });
+
+  it('decodes newline and tab escapes in a custom delimiter', () => {
+    expect(decodeSeparator('\\n')).toBe('\n');
+    expect(decodeSeparator(',\\n')).toBe(',\n');
+    expect(decodeSeparator('\\t')).toBe('\t');
+    expect(decodeSeparator('\\\\n')).toBe('\\n');
+    expect(resolveSeparator('custom', ',\\n')).toBe(',\n');
+    expect(resolveSeparator('newline', 'ignored')).toBe('\n');
+    expect(separatorText('none')).toBe('');
   });
 
   it('notices a wrapper that never places the rows', () => {

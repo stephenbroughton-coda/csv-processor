@@ -93,10 +93,12 @@ export type IdFactory = {
   createUuid?: () => string;
 };
 
-export type SeparatorChoice = 'newline' | 'comma-newline' | 'none';
+export type SeparatorChoice = 'newline' | 'comma-newline' | 'none' | 'custom';
 
 export type TemplateDraft = {
   wrapper: string;
   rowTemplate: string;
   separator: SeparatorChoice;
+  /** Used when separator is custom. `\n` and `\t` are escapes, not raw characters. */
+  customSeparator: string;
 };

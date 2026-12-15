@@ -7,6 +7,7 @@ const template: TemplateDraft = {
   wrapper: 'INSERT INTO table_name ({{$columns}})\nVALUES\n{{rows}};',
   rowTemplate: '({{sql:label}})',
   separator: 'comma-newline',
+  customSeparator: '',
 };
 
 function sampleColumns(): ColumnSpec[] {
@@ -203,6 +204,36 @@ describe('transformation recipes', () => {
     const split = applied.columns.find((column) => column.kind === 'split');
     expect(applied.warnings.join(' ')).toContain('label');
     expect(split && split.kind === 'split' ? split.groupColumnId : 'x').toBe('');
+  });
+
+  it('keeps a custom between-rows delimiter', () => {
+    const custom: TemplateDraft = {
+      ...template,
+      separator: 'custom',
+      customSeparator: ' | ',
+    };
+    const recipe = toRecipe(sampleColumns(), ['code', 'created'], custom);
+    const parsed = parseRecipe(JSON.parse(JSON.stringify(recipe)));
+    expect(parsed).toEqual({ recipe });
+  });
+
+  it('reads older templates that have no custom delimiter', () => {
+    const result = parseRecipe({
+      version: 1,
+      columns: [],
+      template: {
+        wrapper: '',
+        rowTemplate: '{{code}}',
+        separator: 'newline',
+      },
+    });
+    if (!('recipe' in result)) throw new Error(result.error);
+    expect(result.recipe.template).toEqual({
+      wrapper: '',
+      rowTemplate: '{{code}}',
+      separator: 'newline',
+      customSeparator: '',
+    });
   });
 
   it('rejects an unknown kind', () => {

@@ -2,7 +2,7 @@ import type { SeparatorChoice, TemplateDraft } from './types';
 
 const TOKEN = /\{\{\s*([^}]+?)\s*\}\}/g;
 
-export function separatorText(choice: SeparatorChoice): string {
+export function separatorText(choice: Exclude<SeparatorChoice, 'custom'>): string {
   switch (choice) {
     case 'newline':
       return '\n';
@@ -11,6 +11,20 @@ export function separatorText(choice: SeparatorChoice): string {
     case 'none':
       return '';
   }
+}
+
+/** Turns `\n`, `\t`, and `\\` in a typed delimiter into a newline, tab, and backslash. */
+export function decodeSeparator(raw: string): string {
+  return raw.replace(/\\(n|t|\\)/g, (_match, code: string) => {
+    if (code === 'n') return '\n';
+    if (code === 't') return '\t';
+    return '\\';
+  });
+}
+
+export function resolveSeparator(choice: SeparatorChoice, customSeparator: string): string {
+  if (choice === 'custom') return decodeSeparator(customSeparator);
+  return separatorText(choice);
 }
 
 export function quoteSqlString(value: string): string {
@@ -110,6 +124,7 @@ export function postgresMultiRowInsert(headers: string[]): TemplateDraft {
     wrapper: 'INSERT INTO table_name ({{$columns}})\nVALUES\n{{rows}};',
     rowTemplate: `(${valuePlaceholders(headers)})`,
     separator: 'comma-newline',
+    customSeparator: '',
   };
 }
 
@@ -118,5 +133,6 @@ export function postgresPerRowInsert(headers: string[]): TemplateDraft {
     wrapper: '',
     rowTemplate: `INSERT INTO table_name ({{$columns}}) VALUES (${valuePlaceholders(headers)});`,
     separator: 'newline',
+    customSeparator: '',
   };
 }
