@@ -1,3 +1,9 @@
+import { useState } from 'react';
+
+import {
+  applyDateFormatChoice,
+  dateFormatSelectValue,
+} from './dateFormatChoice';
 import { detectDatePattern, formatDateValue, patternError } from './dates';
 import type { DateColumn } from './types';
 
@@ -25,12 +31,6 @@ function sourceOptionLabel(headers: string[], index: number): string {
   return duplicates ? `${name} (column ${index + 1})` : name;
 }
 
-function selectValue(format: string, presets: string[], allowAuto: boolean): string {
-  if (allowAuto && format === 'auto') return 'auto';
-  if (presets.includes(format)) return format;
-  return 'custom';
-}
-
 export function DateColumnEditor({
   column,
   headers,
@@ -42,6 +42,20 @@ export function DateColumnEditor({
   sourceValues: string[];
   onChange: (column: DateColumn) => void;
 }) {
+  const [inputCustomOpen, setInputCustomOpen] = useState(false);
+  const [outputCustomOpen, setOutputCustomOpen] = useState(false);
+  const inputSelect = dateFormatSelectValue(
+    column.inputFormat,
+    INPUT_PRESETS,
+    true,
+    inputCustomOpen,
+  );
+  const outputSelect = dateFormatSelectValue(
+    column.outputFormat,
+    OUTPUT_PRESETS,
+    false,
+    outputCustomOpen,
+  );
   const detection =
     column.inputFormat === 'auto'
       ? detectDatePattern(sourceValues)
@@ -91,20 +105,15 @@ export function DateColumnEditor({
           <label htmlFor={`date-input-${column.id}`}>Input format</label>
           <select
             id={`date-input-${column.id}`}
-            value={selectValue(column.inputFormat, INPUT_PRESETS, true)}
+            value={inputSelect}
             onChange={(event) => {
-              const next = event.target.value;
-              if (next === 'custom') {
-                onChange({
-                  ...column,
-                  inputFormat:
-                    column.inputFormat === 'auto'
-                      ? (detection.pattern ?? 'YYYY-MM-DD')
-                      : column.inputFormat,
-                });
-                return;
-              }
-              onChange({ ...column, inputFormat: next });
+              const next = applyDateFormatChoice(
+                column.inputFormat,
+                event.target.value,
+                detection.pattern,
+              );
+              setInputCustomOpen(next.customOpen);
+              onChange({ ...column, inputFormat: next.format });
             }}
           >
             <option value='auto'>Detect from the values</option>
@@ -117,7 +126,7 @@ export function DateColumnEditor({
           </select>
         </div>
       </div>
-      {selectValue(column.inputFormat, INPUT_PRESETS, true) === 'custom' && (
+      {inputSelect === 'custom' && (
         <div className='field'>
           <label htmlFor={`date-input-pattern-${column.id}`}>
             Input pattern
@@ -153,13 +162,15 @@ export function DateColumnEditor({
           <label htmlFor={`date-output-${column.id}`}>Output format</label>
           <select
             id={`date-output-${column.id}`}
-            value={selectValue(column.outputFormat, OUTPUT_PRESETS, false)}
+            value={outputSelect}
             onChange={(event) => {
-              const next = event.target.value;
-              onChange({
-                ...column,
-                outputFormat: next === 'custom' ? column.outputFormat : next,
-              });
+              const next = applyDateFormatChoice(
+                column.outputFormat,
+                event.target.value,
+                null,
+              );
+              setOutputCustomOpen(next.customOpen);
+              onChange({ ...column, outputFormat: next.format });
             }}
           >
             {OUTPUT_PRESETS.map((pattern) => (
@@ -190,7 +201,7 @@ export function DateColumnEditor({
           </select>
         </div>
       </div>
-      {selectValue(column.outputFormat, OUTPUT_PRESETS, false) === 'custom' && (
+      {outputSelect === 'custom' && (
         <div className='field'>
           <label htmlFor={`date-output-pattern-${column.id}`}>
             Output pattern

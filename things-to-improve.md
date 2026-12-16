@@ -1,5 +1,3 @@
-option for adding a concatenation string to go in between rows, but not included at the beginning or end of the rows (that's the purpose of the wrappers)
-
 Allow for transformation to define each column to be included in the transform, rather than unchecking ones that are included
 
 Easier manipulation of order, with the ability to enter a number and then increment or decrement that number to push the item up or down the list
