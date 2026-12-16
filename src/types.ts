@@ -101,4 +101,6 @@ export type TemplateDraft = {
   separator: SeparatorChoice;
   /** Used when separator is custom. `\n` and `\t` are escapes, not raw characters. */
   customSeparator: string;
+  /** Lists `{{$columns}}` in the order the row template places them, leaving out the rest. */
+  columnsInRowTemplateOrder?: boolean;
 };

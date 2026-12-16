@@ -176,6 +176,9 @@ function readTemplate(value: unknown): TemplateDraft {
     rowTemplate: typeof value.rowTemplate === 'string' ? value.rowTemplate : '',
     separator: separator as SeparatorChoice,
     customSeparator: readOptionalString(value.customSeparator, 'Template delimiter'),
+    ...(value.columnsInRowTemplateOrder === true
+      ? { columnsInRowTemplateOrder: true }
+      : {}),
   };
 }
 

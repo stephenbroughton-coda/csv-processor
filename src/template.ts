@@ -35,8 +35,29 @@ export function quoteIdent(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
+/** Column names used by the row template's placeholders, in order of first use. */
+export function rowTemplateColumns(rowTemplate: string, headers: string[]): string[] {
+  const known = new Set(headers);
+  const found = new Set<string>();
+  for (const match of rowTemplate.matchAll(TOKEN)) {
+    const token = match[1].trim();
+    const name = (token.startsWith('sql:') ? token.slice(4) : token).trim();
+    if (known.has(name)) found.add(name);
+  }
+  return [...found];
+}
+
+export function columnsMissingFromRowTemplate(
+  rowTemplate: string,
+  headers: string[],
+): string[] {
+  const used = new Set(rowTemplateColumns(rowTemplate, headers));
+  return [...new Set(headers.filter((header) => !used.has(header)))];
+}
+
 type Scope = {
   headers: string[];
+  columnList: string[];
   values?: string[];
   index?: number;
   rowsText?: string;
@@ -53,7 +74,7 @@ function substitute(template: string, scope: Scope, unknown: Set<string>): strin
       return scope.rowsText;
     }
     if (token === '$columns') {
-      return scope.headers.map(quoteIdent).join(', ');
+      return scope.columnList.map(quoteIdent).join(', ');
     }
     if (token === '$index' || token === '$index0') {
       if (scope.index === undefined) {
@@ -85,16 +106,20 @@ export function renderTemplate(options: {
   separator: string;
   headers: string[];
   rows: string[][];
+  columnsInRowTemplateOrder?: boolean;
 }): { text: string; unknown: string[] } {
   if (options.wrapper.trim() === '' && options.rowTemplate.trim() === '') {
     return { text: '', unknown: [] };
   }
 
+  const columnList = options.columnsInRowTemplateOrder
+    ? rowTemplateColumns(options.rowTemplate, options.headers)
+    : options.headers;
   const unknown = new Set<string>();
   const renderedRows = options.rows.map((values, index) =>
     substitute(
       options.rowTemplate,
-      { headers: options.headers, values, index },
+      { headers: options.headers, columnList, values, index },
       unknown,
     ),
   );
@@ -104,7 +129,7 @@ export function renderTemplate(options: {
       ? rowsText
       : substitute(
           options.wrapper,
-          { headers: options.headers, rowsText },
+          { headers: options.headers, columnList, rowsText },
           unknown,
         );
   return { text, unknown: [...unknown].sort() };

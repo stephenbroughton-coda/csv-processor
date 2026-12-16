@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { applyTransform } from './columns';
 import {
+  columnsMissingFromRowTemplate,
   decodeSeparator,
   postgresMultiRowInsert,
   postgresPerRowInsert,
@@ -9,6 +10,7 @@ import {
   quoteSqlString,
   renderTemplate,
   resolveSeparator,
+  rowTemplateColumns,
   separatorText,
   wrapperMissingRows,
 } from './template';
@@ -117,6 +119,30 @@ INSERT INTO table_name ("id") VALUES ('u2'); {{missing}} 2`,
     expect(resolveSeparator('custom', ',\\n')).toBe(',\n');
     expect(resolveSeparator('newline', 'ignored')).toBe('\n');
     expect(separatorText('none')).toBe('');
+  });
+
+  it('lists $columns in row template order when asked', () => {
+    const options = {
+      wrapper: 'INSERT INTO t ({{$columns}}) VALUES\n{{rows}};',
+      rowTemplate: '({{sql:b}}, {{a}}, {{sql:b}}, {{$index}})',
+      separator: '\n',
+      headers: ['a', 'b', 'c'],
+      rows: [['1', '2', '3']],
+    };
+
+    expect(renderTemplate(options).text).toBe(
+      `INSERT INTO t ("a", "b", "c") VALUES\n('2', 1, '2', 1);`,
+    );
+    expect(
+      renderTemplate({ ...options, columnsInRowTemplateOrder: true }).text,
+    ).toBe(`INSERT INTO t ("b", "a") VALUES\n('2', 1, '2', 1);`);
+    expect(rowTemplateColumns(options.rowTemplate, options.headers)).toEqual([
+      'b',
+      'a',
+    ]);
+    expect(
+      columnsMissingFromRowTemplate(options.rowTemplate, options.headers),
+    ).toEqual(['c']);
   });
 
   it('notices a wrapper that never places the rows', () => {

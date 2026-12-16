@@ -27,6 +27,7 @@ import {
 } from './csv';
 import { applyRecipe, parseRecipe, toRecipe, type TransformationRecipe } from './recipe';
 import {
+  columnsMissingFromRowTemplate,
   postgresMultiRowInsert,
   postgresPerRowInsert,
   renderTemplate,
@@ -111,6 +112,8 @@ export function App() {
   const [rowTemplate, setRowTemplate] = useState('');
   const [separator, setSeparator] = useState<SeparatorChoice>('newline');
   const [customSeparator, setCustomSeparator] = useState('');
+  const [columnsInRowTemplateOrder, setColumnsInRowTemplateOrder] =
+    useState(false);
   const [stagedRecipe, setStagedRecipe] = useState<TransformationRecipe | null>(
     null,
   );
@@ -156,7 +159,12 @@ export function App() {
 
   const templatePreview = useMemo(() => {
     if (!parsed || validation.errors.length > 0) {
-      return { text: '', unknown: [] as string[], hiddenRows: 0 };
+      return {
+        text: '',
+        unknown: [] as string[],
+        missingFromRow: [] as string[],
+        hiddenRows: 0,
+      };
     }
     const rendered = renderTemplate({
       wrapper,
@@ -164,9 +172,16 @@ export function App() {
       separator: resolveSeparator(separator, customSeparator),
       headers: transformed.headers,
       rows: transformed.rows.slice(0, PREVIEW_ROWS),
+      columnsInRowTemplateOrder,
     });
+    const missingFromRow =
+      columnsInRowTemplateOrder &&
+      (wrapper.trim() !== '' || rowTemplate.trim() !== '')
+        ? columnsMissingFromRowTemplate(rowTemplate, transformed.headers)
+        : [];
     return {
       ...rendered,
+      missingFromRow,
       hiddenRows: Math.max(0, transformed.rows.length - PREVIEW_ROWS),
     };
   }, [
@@ -176,6 +191,7 @@ export function App() {
     rowTemplate,
     separator,
     customSeparator,
+    columnsInRowTemplateOrder,
     transformed,
   ]);
 
@@ -199,6 +215,7 @@ export function App() {
     rowTemplate,
     separator,
     customSeparator,
+    columnsInRowTemplateOrder,
   });
 
   const loadFile = (file: File) => {
@@ -295,6 +312,9 @@ export function App() {
       setRowTemplate(result.recipe.template.rowTemplate);
       setSeparator(result.recipe.template.separator);
       setCustomSeparator(result.recipe.template.customSeparator);
+      setColumnsInRowTemplateOrder(
+        result.recipe.template.columnsInRowTemplateOrder ?? false,
+      );
       setErrorMessage(null);
       if (!parsed || parsed.headers.length === 0) {
         setStagedRecipe(result.recipe);
@@ -325,6 +345,7 @@ export function App() {
       separator: resolveSeparator(separator, customSeparator),
       headers: transformed.headers,
       rows: transformed.rows,
+      columnsInRowTemplateOrder,
     });
 
   const canWriteFile = Boolean(parsed) && validation.errors.length === 0;
@@ -1052,6 +1073,20 @@ export function App() {
             onChange={(event) => setRowTemplate(event.target.value)}
           />
         </div>
+        <label className='checkbox-inline'>
+          <input
+            type='checkbox'
+            checked={columnsInRowTemplateOrder}
+            onChange={(event) =>
+              setColumnsInRowTemplateOrder(event.target.checked)
+            }
+          />
+          List <code>{'{{$columns}}'}</code> in row template order
+        </label>
+        <small className='help-text'>
+          <code>{'{{$columns}}'}</code> then lists only the columns the row
+          template uses, in the order they first appear.
+        </small>
         <div className='field'>
           <label htmlFor='separator'>Between rows</label>
           <select
@@ -1106,6 +1141,13 @@ export function App() {
           <div className='warn-banner' role='status'>
             Unknown placeholder{templatePreview.unknown.length === 1 ? '' : 's'}:{' '}
             {templatePreview.unknown.join(', ')}.
+          </div>
+        )}
+        {templatePreview.missingFromRow.length > 0 && (
+          <div className='warn-banner' role='status'>
+            Not in the row template, so left out of{' '}
+            <code>{'{{$columns}}'}</code>:{' '}
+            {templatePreview.missingFromRow.join(', ')}.
           </div>
         )}
         <div className='output-block'>
