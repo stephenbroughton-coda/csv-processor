@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  addAllSourceColumns,
   addMappedColumn,
+  addSourceColumn,
   addUuidColumn,
   applyTransform,
   applyValueMap,
@@ -63,11 +65,14 @@ describe('reconcileColumns', () => {
     expect(names(next)).toEqual(['A']);
   });
 
-  it('appends a newly detected source column', () => {
+  it('does not list a source column the user has not chosen', () => {
     const factory = ids();
-    const original = columnsFromHeaders(['A', 'B'], factory);
+    const original = columnsFromHeaders(['A', 'B'], factory).filter(
+      (column) => column.kind === 'source' && column.sourceName === 'B',
+    );
     const next = reconcileColumns(original, ['A', 'B', 'C'], 0, factory);
-    expect(names(next)).toEqual(['A', 'B', 'C']);
+    expect(names(next)).toEqual(['B']);
+    expect(reconcileColumns([], ['A', 'B'], 0, factory)).toEqual([]);
   });
 
   it('assigns new uuids when the file is read again', () => {
@@ -81,6 +86,31 @@ describe('reconcileColumns', () => {
     if (first?.kind !== 'uuid' || second?.kind !== 'uuid') return;
     expect(second.values).toEqual(['uuid-3', 'uuid-4']);
     expect(second.values).not.toEqual(first.values);
+  });
+});
+
+describe('addSourceColumn', () => {
+  it('lists a source column once, with a unique output name', () => {
+    const factory = ids();
+    let columns = addUuidColumn([], 0, factory);
+    columns = columns.map((column) => ({ ...column, outputName: 'Email' }));
+    columns = addSourceColumn(columns, ['Code', 'Email'], 1, factory);
+    columns = addSourceColumn(columns, ['Code', 'Email'], 1, factory);
+    expect(columns.map((column) => column.outputName)).toEqual([
+      'Email',
+      'Email_2',
+    ]);
+    expect(names(columns)).toEqual(['uuid', 'Email']);
+  });
+
+  it('adds every unlisted source column in file order', () => {
+    const factory = ids();
+    const columns = addAllSourceColumns(
+      addSourceColumn([], ['A', '', 'C'], 2, factory),
+      ['A', '', 'C'],
+      factory,
+    );
+    expect(names(columns)).toEqual(['C', 'A', 'Column 2']);
   });
 });
 

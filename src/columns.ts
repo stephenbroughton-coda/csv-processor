@@ -73,41 +73,25 @@ export function reconcileColumns(
   rowCount: number,
   options?: IdFactory,
 ): ColumnSpec[] {
-  if (previous.length === 0) return columnsFromHeaders(headers, options);
-
-  const rebuiltSources = new Map<number, ColumnSpec>();
-  headers.forEach((header, sourceIndex) => {
-    const sourceName = header || `Column ${sourceIndex + 1}`;
-    const existing = previous.find(
-      (column) => column.kind === 'source' && column.sourceIndex === sourceIndex,
-    );
-    if (!existing || existing.kind !== 'source') {
-      rebuiltSources.set(sourceIndex, {
-        id: nextId(options),
-        kind: 'source',
-        sourceIndex,
-        sourceName,
-        outputName: sourceName,
-        included: true,
-      });
-      return;
-    }
-    const renamed = existing.outputName.trim() !== existing.sourceName.trim();
-    rebuiltSources.set(sourceIndex, {
-      ...existing,
-      sourceName,
-      outputName: renamed ? existing.outputName : sourceName,
-    });
-  });
-
   const ordered: ColumnSpec[] = [];
   const usedSourceIndexes = new Set<number>();
 
   for (const column of previous) {
     if (column.kind === 'source') {
-      const rebuilt = rebuiltSources.get(column.sourceIndex);
-      if (!rebuilt || rebuilt.kind !== 'source') continue;
-      ordered.push(rebuilt);
+      if (
+        column.sourceIndex >= headers.length ||
+        usedSourceIndexes.has(column.sourceIndex)
+      ) {
+        continue;
+      }
+      const sourceName =
+        headers[column.sourceIndex] || `Column ${column.sourceIndex + 1}`;
+      const renamed = column.outputName.trim() !== column.sourceName.trim();
+      ordered.push({
+        ...column,
+        sourceName,
+        outputName: renamed ? column.outputName : sourceName,
+      });
       usedSourceIndexes.add(column.sourceIndex);
       continue;
     }
@@ -131,17 +115,43 @@ export function reconcileColumns(
     ordered.push(column);
   }
 
-  for (let sourceIndex = 0; sourceIndex < headers.length; sourceIndex += 1) {
-    if (usedSourceIndexes.has(sourceIndex)) continue;
-    const source = rebuiltSources.get(sourceIndex);
-    if (!source || source.kind !== 'source') continue;
-    ordered.push({
-      ...source,
-      outputName: uniqueOutputName(source.outputName, ordered),
-    });
-  }
-
   return disambiguateSourceNames(ordered);
+}
+
+export function addSourceColumn(
+  columns: ColumnSpec[],
+  headers: string[],
+  sourceIndex: number,
+  options?: IdFactory,
+): ColumnSpec[] {
+  const listed = columns.some(
+    (column) => column.kind === 'source' && column.sourceIndex === sourceIndex,
+  );
+  if (listed || sourceIndex < 0 || sourceIndex >= headers.length) return columns;
+  const sourceName = headers[sourceIndex] || `Column ${sourceIndex + 1}`;
+  return [
+    ...columns,
+    {
+      id: nextId(options),
+      kind: 'source',
+      sourceIndex,
+      sourceName,
+      outputName: uniqueOutputName(sourceName, columns),
+      included: true,
+    },
+  ];
+}
+
+export function addAllSourceColumns(
+  columns: ColumnSpec[],
+  headers: string[],
+  options?: IdFactory,
+): ColumnSpec[] {
+  return headers.reduce(
+    (current, _, sourceIndex) =>
+      addSourceColumn(current, headers, sourceIndex, options),
+    columns,
+  );
 }
 
 export function moveColumn(

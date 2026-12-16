@@ -132,6 +132,12 @@ code {
   cursor: default;
 }
 
+.chip-selected {
+  border-color: #2563eb;
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+
 .checkbox-inline {
   display: flex;
   align-items: center;

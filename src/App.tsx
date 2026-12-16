@@ -4,14 +4,15 @@ import { DateColumnEditor } from './DateColumnEditor';
 import { MappedColumnEditor } from './MappedColumnEditor';
 import { SplitColumnEditor } from './SplitColumnEditor';
 import {
+  addAllSourceColumns,
   addConstantColumn,
   addDateColumn,
   addMappedColumn,
+  addSourceColumn,
   addSplitColumn,
   addUuidColumn,
   applyTransform,
   columnValues,
-  columnsFromHeaders,
   moveColumn,
   reconcileColumns,
   removeColumn,
@@ -233,7 +234,7 @@ export function App() {
         );
         setStagedRecipe(null);
       } else {
-        setColumns(columnsFromHeaders(table.headers));
+        setColumns([]);
         setRecipeWarnings([]);
         setNotice(null);
       }
@@ -492,8 +493,10 @@ export function App() {
         ) : (
           <>
             <p className='bulk-paste-intro'>
-              Included columns are written in this order. Uncheck a column to
-              leave it out of the transformed file. A mapped column reads one
+              Choose the source columns to work with. Included columns are
+              written in this order. Uncheck a column to leave it out of the
+              transformed file. Mapped and date columns can read any source
+              column, even one that is not listed. A mapped column reads one
               or more source columns and writes new values, so column{' '}
               <code>code</code> can become column <code>label</code> with{' '}
               <code>1</code> mapped to <code>A</code>. Several columns combine
@@ -503,21 +506,71 @@ export function App() {
               mappings of another column. Uploading another CSV applies this
               setup by column name.
             </p>
+            <div className='presets'>
+              <span>Source columns</span>
+              {parsed.headers.map((header, index) => {
+                const listed = columns.find(
+                  (column) =>
+                    column.kind === 'source' && column.sourceIndex === index,
+                );
+                return (
+                  <button
+                    key={`${header}-${index}`}
+                    type='button'
+                    className={listed ? 'chip chip-selected' : 'chip'}
+                    aria-pressed={Boolean(listed)}
+                    onClick={() =>
+                      setColumns((current) =>
+                        listed
+                          ? removeColumn(current, listed.id)
+                          : addSourceColumn(current, parsed.headers, index),
+                      )
+                    }
+                  >
+                    {header || `Column ${index + 1}`}
+                  </button>
+                );
+              })}
+              <button
+                type='button'
+                className='btn-secondary btn-sm'
+                disabled={parsed.headers.every((_, index) =>
+                  columns.some(
+                    (column) =>
+                      column.kind === 'source' && column.sourceIndex === index,
+                  ),
+                )}
+                onClick={() =>
+                  setColumns((current) =>
+                    addAllSourceColumns(current, parsed.headers),
+                  )
+                }
+              >
+                Add all
+              </button>
+            </div>
             {recipeWarnings.map((problem) => (
               <div key={problem} className='warn-banner' role='status'>
                 {problem}
               </div>
             ))}
-            {validation.errors.map((problem) => (
-              <div key={problem} className='error-banner' role='alert'>
-                {problem}
-              </div>
-            ))}
+            {columns.length > 0 &&
+              validation.errors.map((problem) => (
+                <div key={problem} className='error-banner' role='alert'>
+                  {problem}
+                </div>
+              ))}
             {validation.warnings.map((problem) => (
               <div key={problem} className='warn-banner' role='status'>
                 {problem}
               </div>
             ))}
+            {columns.length === 0 && (
+              <p className='empty-state'>
+                No columns yet. Choose source columns above, or add a column
+                below.
+              </p>
+            )}
             <ul className='column-list'>
               {columns.map((column, index) => (
                 <li key={column.id} className='column-item'>
@@ -585,19 +638,17 @@ export function App() {
                       {!column.included && (
                         <span className='badge badge-source'>Excluded</span>
                       )}
-                      {column.kind !== 'source' && (
-                        <button
-                          type='button'
-                          className='btn-danger btn-sm'
-                          onClick={() =>
-                            setColumns((current) =>
-                              removeColumn(current, column.id),
-                            )
-                          }
-                        >
-                          Remove
-                        </button>
-                      )}
+                      <button
+                        type='button'
+                        className='btn-danger btn-sm'
+                        onClick={() =>
+                          setColumns((current) =>
+                            removeColumn(current, column.id),
+                          )
+                        }
+                      >
+                        Remove
+                      </button>
                     </div>
                   </div>
 
@@ -854,6 +905,11 @@ export function App() {
         </div>
         {!parsed || parsed.headers.length === 0 ? (
           <p className='empty-state'>The transformed preview appears here.</p>
+        ) : transformed.headers.length === 0 ? (
+          <p className='empty-state'>
+            Include at least one column in step 2 to preview the transformed
+            file.
+          </p>
         ) : (
           <>
             <p className='help-text preview-note'>

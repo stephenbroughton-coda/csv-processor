@@ -88,9 +88,7 @@ describe('transformation recipes', () => {
       })(),
     });
 
-    expect(applied.warnings).toEqual([
-      'Added columns that were not in the transformation: note.',
-    ]);
+    expect(applied.warnings).toEqual([]);
     expect(applied.columns.map((column) => column.outputName)).toEqual([
       'code',
       'label',
@@ -98,7 +96,6 @@ describe('transformation recipes', () => {
       'created_on',
       'id',
       'status',
-      'note',
     ]);
     const created = applied.columns.find((column) => column.kind === 'date');
     const label = applied.columns.find((column) => column.kind === 'mapped');

@@ -507,33 +507,6 @@ export function applyRecipe(
     });
   }
 
-  const added: string[] = [];
-  headers.forEach((header, sourceIndex) => {
-    if (usedSourceIndexes.has(sourceIndex)) return;
-    const sourceName = header || `Column ${sourceIndex + 1}`;
-    added.push(sourceName);
-    const taken = new Set(columns.map((column) => column.outputName.trim()));
-    let outputName = sourceName.trim() || 'column';
-    if (taken.has(outputName)) {
-      let suffix = 2;
-      while (taken.has(`${outputName}_${suffix}`)) suffix += 1;
-      outputName = `${outputName}_${suffix}`;
-    }
-    columns.push({
-      id: nextId(options),
-      kind: 'source',
-      sourceIndex,
-      sourceName,
-      outputName,
-      included: true,
-    });
-  });
-  if (added.length > 0) {
-    warnings.push(
-      `Added columns that were not in the transformation: ${added.join(', ')}.`,
-    );
-  }
-
   for (const link of splitLinks) {
     const column = columns.find((item) => item.id === link.id);
     if (!column || column.kind !== 'split') continue;
