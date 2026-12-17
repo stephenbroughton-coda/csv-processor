@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { ColumnOrderInput } from './ColumnOrderInput';
 import { DateColumnEditor } from './DateColumnEditor';
 import { MappedColumnEditor } from './MappedColumnEditor';
 import { SplitColumnEditor } from './SplitColumnEditor';
@@ -13,7 +14,7 @@ import {
   addUuidColumn,
   applyTransform,
   columnValues,
-  moveColumn,
+  moveColumnTo,
   reconcileColumns,
   removeColumn,
   validateColumns,
@@ -596,30 +597,17 @@ export function App() {
               {columns.map((column, index) => (
                 <li key={column.id} className='column-item'>
                   <div className='column-main'>
-                    <div className='column-reorder'>
-                      <button
-                        type='button'
-                        className='btn-secondary btn-sm'
-                        disabled={index === 0}
-                        aria-label={`Move ${column.outputName || 'column'} up`}
-                        onClick={() =>
-                          setColumns((current) => moveColumn(current, index, -1))
-                        }
-                      >
-                        Up
-                      </button>
-                      <button
-                        type='button'
-                        className='btn-secondary btn-sm'
-                        disabled={index === columns.length - 1}
-                        aria-label={`Move ${column.outputName || 'column'} down`}
-                        onClick={() =>
-                          setColumns((current) => moveColumn(current, index, 1))
-                        }
-                      >
-                        Down
-                      </button>
-                    </div>
+                    <ColumnOrderInput
+                      id={column.id}
+                      position={index + 1}
+                      count={columns.length}
+                      columnName={column.outputName}
+                      onMove={(position) =>
+                        setColumns((current) =>
+                          moveColumnTo(current, index, position - 1),
+                        )
+                      }
+                    />
                     <label className='checkbox-inline include-toggle'>
                       <input
                         type='checkbox'

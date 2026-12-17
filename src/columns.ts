@@ -154,13 +154,14 @@ export function addAllSourceColumns(
   );
 }
 
-export function moveColumn(
+export function moveColumnTo(
   columns: ColumnSpec[],
   index: number,
-  direction: -1 | 1,
+  targetIndex: number,
 ): ColumnSpec[] {
-  const target = index + direction;
-  if (target < 0 || target >= columns.length) return columns;
+  if (index < 0 || index >= columns.length) return columns;
+  const target = Math.min(Math.max(targetIndex, 0), columns.length - 1);
+  if (target === index) return columns;
   const next = columns.slice();
   const [moved] = next.splice(index, 1);
   next.splice(target, 0, moved);

@@ -8,7 +8,7 @@ import {
   applyTransform,
   applyValueMap,
   columnsFromHeaders,
-  moveColumn,
+  moveColumnTo,
   parseMappingText,
   reconcileColumns,
   validateColumns,
@@ -59,7 +59,7 @@ describe('reconcileColumns', () => {
   it('keeps column order and drops a mapped column whose source disappeared', () => {
     const factory = ids();
     let columns = columnsFromHeaders(['A', 'B'], factory);
-    columns = moveColumn(columns, 1, -1);
+    columns = moveColumnTo(columns, 1, 0);
     columns = addMappedColumn(columns, 1, 'B', undefined, factory);
     const next = reconcileColumns(columns, ['A'], 0, factory);
     expect(names(next)).toEqual(['A']);
@@ -448,9 +448,25 @@ describe('split columns', () => {
   });
 });
 
-describe('moveColumn', () => {
-  it('leaves the list alone at the ends', () => {
+describe('moveColumnTo', () => {
+  it('leaves the list alone when the position does not change', () => {
     const columns = columnsFromHeaders(['A', 'B'], ids());
-    expect(moveColumn(columns, 0, -1)).toBe(columns);
+    expect(moveColumnTo(columns, 0, 0)).toBe(columns);
+    expect(moveColumnTo(columns, 0, -3)).toBe(columns);
+  });
+
+  it('pushes the columns at and after the target down', () => {
+    const columns = columnsFromHeaders(['A', 'B', 'C', 'D'], ids());
+    expect(names(moveColumnTo(columns, 3, 1))).toEqual(['A', 'D', 'B', 'C']);
+  });
+
+  it('moves a column later in the list', () => {
+    const columns = columnsFromHeaders(['A', 'B', 'C', 'D'], ids());
+    expect(names(moveColumnTo(columns, 0, 2))).toEqual(['B', 'C', 'A', 'D']);
+  });
+
+  it('moves a column past the end to the last position', () => {
+    const columns = columnsFromHeaders(['A', 'B', 'C'], ids());
+    expect(names(moveColumnTo(columns, 0, 10))).toEqual(['B', 'C', 'A']);
   });
 });

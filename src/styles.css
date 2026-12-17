@@ -418,7 +418,6 @@ code {
   align-items: flex-end;
 }
 
-.column-reorder,
 .column-side,
 .column-extra,
 .map-actions {
@@ -435,6 +434,11 @@ code {
 
 .output-name {
   flex: 1 1 220px;
+  margin-bottom: 0;
+}
+
+.column-order {
+  flex: 0 0 76px;
   margin-bottom: 0;
 }
 
