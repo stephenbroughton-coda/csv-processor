@@ -4,6 +4,7 @@ import { ColumnOrderInput } from './ColumnOrderInput';
 import { ConfirmDialog } from './ConfirmDialog';
 import { DateColumnEditor } from './DateColumnEditor';
 import { MappedColumnEditor } from './MappedColumnEditor';
+import { SourceFileSection } from './SourceFileSection';
 import { SplitColumnEditor } from './SplitColumnEditor';
 import {
   addAllSourceColumns,
@@ -20,14 +21,9 @@ import {
   removeColumn,
   validateColumns,
 } from './columns';
-import {
-  delimiterLabel,
-  detectDelimiter,
-  parseCsv,
-  serializeCsv,
-  splitTable,
-} from './csv';
+import { delimiterLabel, serializeCsv } from './csv';
 import { applyRecipe, parseRecipe, toRecipe, type TransformationRecipe } from './recipe';
+import type { CombinedSources } from './sources';
 import {
   columnsMissingFromRowTemplate,
   postgresMultiRowInsert,
@@ -36,16 +32,8 @@ import {
   resolveSeparator,
   wrapperMissingRows,
 } from './template';
-import type { ColumnSpec, Delimiter, SeparatorChoice, TemplateDraft } from './types';
-
-const DELIMITER_CHOICES = {
-  comma: ',',
-  semicolon: ';',
-  tab: '\t',
-  pipe: '|',
-} as const;
-
-type DelimiterChoice = 'auto' | keyof typeof DELIMITER_CHOICES;
+import type { ColumnSpec, SeparatorChoice, TemplateDraft } from './types';
+import { useSourceFiles } from './useSourceFiles';
 
 const PREVIEW_ROWS = 15;
 
@@ -101,13 +89,7 @@ function kindClass(column: ColumnSpec): string {
 }
 
 export function App() {
-  const [sourceText, setSourceText] = useState<string | null>(null);
-  const [fileName, setFileName] = useState('');
-  const [loadId, setLoadId] = useState(0);
-  const [delimiterChoice, setDelimiterChoice] = useState<DelimiterChoice>('auto');
-  const [hasHeader, setHasHeader] = useState(true);
   const [columns, setColumns] = useState<ColumnSpec[]>([]);
-  const [dragOver, setDragOver] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedTarget, setCopiedTarget] = useState<string | null>(null);
   const [wrapper, setWrapper] = useState('');
@@ -125,15 +107,27 @@ export function App() {
   const copyTimer = useRef<number | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
 
-  const parsed = useMemo(() => {
-    if (sourceText === null) return null;
-    const delimiter: Delimiter =
-      delimiterChoice === 'auto'
-        ? detectDelimiter(sourceText)
-        : DELIMITER_CHOICES[delimiterChoice];
-    const table = splitTable(parseCsv(sourceText, delimiter), hasHeader);
-    return { delimiter, ...table };
-  }, [sourceText, delimiterChoice, hasHeader]);
+  const applyStagedRecipe = (table: CombinedSources) => {
+    if (stagedRecipe) {
+      const applied = applyRecipe(
+        stagedRecipe,
+        table.headers,
+        table.dataRows.length,
+      );
+      setColumns(applied.columns);
+      setRecipeWarnings(applied.warnings);
+      setNotice('Applied the imported transformation to this file.');
+      setStagedRecipe(null);
+    } else {
+      setColumns([]);
+      setRecipeWarnings([]);
+      setNotice(null);
+    }
+    setErrorMessage(null);
+  };
+
+  const source = useSourceFiles({ onFirstLoad: applyStagedRecipe });
+  const { parsed, loadId, fileName } = source;
 
   useEffect(() => {
     if (!parsed) {
@@ -221,69 +215,22 @@ export function App() {
     columnsInRowTemplateOrder,
   });
 
-  const loadFile = (file: File) => {
-    const previousColumns = columns;
-    const previousHeaders = parsed?.headers ?? [];
-    const previousTemplate = templateDraft();
-    const staged = stagedRecipe;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = typeof reader.result === 'string' ? reader.result : '';
-      if (text.includes('\u0000')) {
-        setErrorMessage(`${file.name} does not look like a text CSV.`);
-        return;
-      }
-      const table = splitTable(parseCsv(text, detectDelimiter(text)), true);
-      const recipe =
-        staged ??
-        (previousColumns.length > 0
-          ? toRecipe(previousColumns, previousHeaders, previousTemplate)
-          : null);
-      if (recipe && table.headers.length > 0) {
-        const applied = applyRecipe(
-          recipe,
-          table.headers,
-          table.dataRows.length,
-        );
-        setColumns(applied.columns);
-        setRecipeWarnings(applied.warnings);
-        setNotice(
-          staged
-            ? 'Applied the imported transformation to this file.'
-            : 'Applied the current transformation to this file.',
-        );
-        setStagedRecipe(null);
-      } else {
-        setColumns([]);
-        setRecipeWarnings([]);
-        setNotice(null);
-      }
-      setErrorMessage(null);
-      setLoadId((current) => current + 1);
-      setDelimiterChoice('auto');
-      setHasHeader(true);
-      setFileName(file.name);
-      setSourceText(text);
-    };
-    reader.onerror = () => {
-      setErrorMessage(`Could not read ${file.name}.`);
-    };
-    reader.readAsText(file);
-  };
-
-  const clearFile = () => {
+  const clearFiles = () => {
     if (parsed && columns.length > 0) {
       setStagedRecipe(toRecipe(columns, parsed.headers, templateDraft()));
     }
-    setSourceText(null);
-    setFileName('');
+    source.clear();
     setColumns([]);
-    setLoadId((current) => current + 1);
     setErrorMessage(null);
   };
 
+  const removeFile = (index: number) => {
+    if (source.files.length === 1) clearFiles();
+    else source.removeFile(index);
+  };
+
   const canReset =
-    sourceText !== null ||
+    source.files.length > 0 ||
     columns.length > 0 ||
     stagedRecipe !== null ||
     wrapper !== '' ||
@@ -291,19 +238,14 @@ export function App() {
     separator !== 'newline' ||
     customSeparator !== '' ||
     columnsInRowTemplateOrder ||
-    delimiterChoice !== 'auto' ||
-    !hasHeader ||
+    source.delimiterChoice !== 'auto' ||
+    !source.hasHeader ||
     notice !== null ||
     recipeWarnings.length > 0;
 
   const resetWorkspace = () => {
-    setSourceText(null);
-    setFileName('');
-    setLoadId((current) => current + 1);
-    setDelimiterChoice('auto');
-    setHasHeader(true);
+    source.reset();
     setColumns([]);
-    setDragOver(false);
     setErrorMessage(null);
     setCopiedTarget(null);
     setWrapper('');
@@ -388,10 +330,6 @@ export function App() {
 
   const canWriteFile = Boolean(parsed) && validation.errors.length === 0;
   const previewRows = transformed.rows.slice(0, PREVIEW_ROWS);
-  const fileProblem =
-    parsed && parsed.headers.length === 0
-      ? 'That file has no columns to read.'
-      : null;
 
   return (
     <div className='container'>
@@ -415,7 +353,7 @@ export function App() {
       {resetOpen && (
         <ConfirmDialog
           title='Reset everything?'
-          description='This removes the loaded file and all transformation configuration. Columns, mappings, the text template, and any imported transformation are discarded.'
+          description='This removes the loaded files and all transformation configuration. Columns, mappings, the text template, and any imported transformation are discarded.'
           confirmLabel='Reset'
           onConfirm={resetWorkspace}
           onCancel={() => setResetOpen(false)}
@@ -428,103 +366,11 @@ export function App() {
         </div>
       )}
 
-      <section className='card'>
-        <h2>1. Source file</h2>
-        <label
-          className={dragOver ? 'dropzone dragover' : 'dropzone'}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragOver(true);
-          }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragOver(false);
-            const file = event.dataTransfer.files[0];
-            if (file) loadFile(file);
-          }}
-        >
-          <input
-            type='file'
-            accept='.csv,text/csv,.tsv,text/tab-separated-values,.txt,text/plain'
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) loadFile(file);
-            }}
-          />
-          <strong>Drop a CSV here, or click to choose a file</strong>
-          <span>Comma, semicolon, tab, and pipe separators are detected here.</span>
-        </label>
-
-        {parsed && parsed.headers.length > 0 && (
-          <>
-            <dl className='ingest-summary'>
-              <div>
-                <dt>File</dt>
-                <dd>{fileName}</dd>
-              </div>
-              <div>
-                <dt>Delimiter</dt>
-                <dd>{delimiterLabel(parsed.delimiter)}</dd>
-              </div>
-              <div>
-                <dt>Columns</dt>
-                <dd>{parsed.headers.length}</dd>
-              </div>
-              <div>
-                <dt>Data rows</dt>
-                <dd>{parsed.dataRows.length}</dd>
-              </div>
-            </dl>
-            <div className='presets'>
-              {parsed.headers.map((header, index) => (
-                <span key={`${header}-${index}`} className='chip chip-static'>
-                  {header}
-                </span>
-              ))}
-            </div>
-            <div className='two-fields ingest-controls'>
-              <div className='field'>
-                <label htmlFor='delimiter'>Delimiter</label>
-                <select
-                  id='delimiter'
-                  value={delimiterChoice}
-                  onChange={(event) =>
-                    setDelimiterChoice(event.target.value as DelimiterChoice)
-                  }
-                >
-                  <option value='auto'>
-                    Detected ({delimiterLabel(parsed.delimiter)})
-                  </option>
-                  <option value='comma'>Comma</option>
-                  <option value='semicolon'>Semicolon</option>
-                  <option value='tab'>Tab</option>
-                  <option value='pipe'>Pipe</option>
-                </select>
-              </div>
-              <label className='checkbox-inline header-toggle'>
-                <input
-                  type='checkbox'
-                  checked={hasHeader}
-                  onChange={(event) => setHasHeader(event.target.checked)}
-                />
-                First row is a header
-              </label>
-            </div>
-            <div className='actions'>
-              <button type='button' className='btn-secondary' onClick={clearFile}>
-                Remove file
-              </button>
-            </div>
-          </>
-        )}
-        {fileProblem && (
-          <div className='error-banner' role='alert'>
-            {fileProblem}
-          </div>
-        )}
-      </section>
+      <SourceFileSection
+        source={source}
+        onRemoveFile={removeFile}
+        onRemoveAll={clearFiles}
+      />
 
       <section className='card'>
         <div className='section-title-row'>
@@ -581,8 +427,8 @@ export function App() {
               as <code>US | 1</code>. A date column rewrites a source date in
               another pattern. A split column gives the earlier rows one value
               and the rest another, either as two fixed values or as two
-              mappings of another column. Uploading another CSV applies this
-              setup by column name.
+              mappings of another column. Removing the files and uploading a
+              new CSV applies this setup by column name.
             </p>
             <div className='presets'>
               <span>Source columns</span>

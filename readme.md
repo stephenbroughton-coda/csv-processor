@@ -20,7 +20,7 @@ Other scripts:
 
 ## How to use
 
-1. Drop a CSV onto the page. The delimiter and header row are detected, and you can correct either one.
+1. Drop a CSV onto the page. The delimiter and header row are detected, and you can correct either one. Drop more CSVs to add their rows. Each one needs the same delimiter, number of columns, and headers as the loaded file, or it is turned away with the reason.
 2. Choose which source columns to list, or add them all. Reorder columns, rename them, or uncheck some to leave them out of the transformed file.
 3. Add columns:
    - **UUID** writes a new id on every row. Those ids stay put until you regenerate them or load the file again.
@@ -28,6 +28,6 @@ Other scripts:
    - **Mapped column** reads one or more source columns and replaces listed values. `1 -> A` maps a single column. `US | 1 -> A` maps the combination of two columns. Values that are not listed keep the original text unless you choose a blank or a fallback.
    - **Date column** reads a date from a source column and writes it in another pattern, such as `MM/DD/YYYY` to `YYYY-MM-DD`. Choose the input pattern, or leave it on detect. Patterns use `YYYY`, `YY`, `MM`, `DD`, `MMM` (`Jan`), `MMMM` (`January`), `HH`, `mm`, and `ss`. A value that is not a date stays as it is unless you choose a blank or a fallback.
    - **Split column** gives a percentage of rows one result and the rest another. The earlier rows in the file get the first result. Counts round to the nearest row, and a tie goes to the first share. **Two fixed values** writes the same pair of texts, across the whole file or inside each value of another column. **Two mappings** maps that column twice, and counts the percentage separately for each of its values. A value that is not listed keeps the original text unless you choose a blank or a fallback. The column it follows can be a mapped column, and it can be left out of the file.
-4. **Export transformation** downloads the column setup and the template as JSON. **Import transformation** applies that file to the current CSV, or holds it until the next upload. Uploading another CSV also reapplies the current setup, matching columns by name. Columns the new file does not have are skipped. Columns that were not in the transformation are not listed.
+4. **Export transformation** downloads the column setup and the template as JSON. **Import transformation** applies that file to the current CSV, or holds it until the next upload. Removing the files and uploading a new CSV also reapplies the current setup, matching columns by name. Columns the new file does not have are skipped. Columns that were not in the transformation are not listed.
 5. Download or copy the transformed CSV. It uses the same delimiter as the source.
 6. Under **Template**, use a preset or write your own. `{{rows}}` in the wrapper is replaced with every row. `{{sql:Column Name}}` inserts a quoted SQL string, and `{{Column Name}}` inserts the cell as-is.

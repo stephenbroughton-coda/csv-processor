@@ -391,6 +391,30 @@ code {
   background: #eff6ff;
 }
 
+.source-errors {
+  margin-top: 12px;
+}
+
+.source-file-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.source-file-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.source-file-name {
+  overflow-wrap: anywhere;
+}
+
 .ingest-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
