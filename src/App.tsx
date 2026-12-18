@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ColumnOrderInput } from './ColumnOrderInput';
+import { ConfirmDialog } from './ConfirmDialog';
 import { DateColumnEditor } from './DateColumnEditor';
 import { MappedColumnEditor } from './MappedColumnEditor';
 import { SplitColumnEditor } from './SplitColumnEditor';
@@ -120,6 +121,7 @@ export function App() {
   );
   const [recipeWarnings, setRecipeWarnings] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [resetOpen, setResetOpen] = useState(false);
   const copyTimer = useRef<number | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
 
@@ -280,6 +282,41 @@ export function App() {
     setErrorMessage(null);
   };
 
+  const canReset =
+    sourceText !== null ||
+    columns.length > 0 ||
+    stagedRecipe !== null ||
+    wrapper !== '' ||
+    rowTemplate !== '' ||
+    separator !== 'newline' ||
+    customSeparator !== '' ||
+    columnsInRowTemplateOrder ||
+    delimiterChoice !== 'auto' ||
+    !hasHeader ||
+    notice !== null ||
+    recipeWarnings.length > 0;
+
+  const resetWorkspace = () => {
+    setSourceText(null);
+    setFileName('');
+    setLoadId((current) => current + 1);
+    setDelimiterChoice('auto');
+    setHasHeader(true);
+    setColumns([]);
+    setDragOver(false);
+    setErrorMessage(null);
+    setCopiedTarget(null);
+    setWrapper('');
+    setRowTemplate('');
+    setSeparator('newline');
+    setCustomSeparator('');
+    setColumnsInRowTemplateOrder(false);
+    setStagedRecipe(null);
+    setRecipeWarnings([]);
+    setNotice(null);
+    setResetOpen(false);
+  };
+
   const exportTransformation = () => {
     const recipe =
       parsed && columns.length > 0
@@ -359,12 +396,31 @@ export function App() {
   return (
     <div className='container'>
       <header className='header'>
-        <h1>CSV Processor</h1>
-        <p className='subtitle'>
-          Upload a CSV, reshape the columns, and build a text template from the
-          result. The file stays in this browser. Nothing is uploaded.
-        </p>
+        <div>
+          <h1>CSV Processor</h1>
+          <p className='subtitle'>
+            Upload a CSV, reshape the columns, and build a text template from the
+            result. The file stays in this browser. Nothing is uploaded.
+          </p>
+        </div>
+        <button
+          type='button'
+          className='btn-danger'
+          disabled={!canReset}
+          onClick={() => setResetOpen(true)}
+        >
+          Reset
+        </button>
       </header>
+      {resetOpen && (
+        <ConfirmDialog
+          title='Reset everything?'
+          description='This removes the loaded file and all transformation configuration. Columns, mappings, the text template, and any imported transformation are discarded.'
+          confirmLabel='Reset'
+          onConfirm={resetWorkspace}
+          onCancel={() => setResetOpen(false)}
+        />
+      )}
 
       {errorMessage && (
         <div className='error-banner' role='alert'>
