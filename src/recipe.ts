@@ -1,3 +1,4 @@
+import { OUTPUT_DELIMITER_CHOICES, type OutputDelimiterChoice } from './csv';
 import type {
   ColumnSpec,
   IdFactory,
@@ -86,6 +87,7 @@ export type TransformationRecipe = {
   columns: RecipeColumn[];
   template: TemplateDraft;
   fileSplit?: RecipeFileSplit;
+  outputDelimiter?: OutputDelimiterChoice;
 };
 
 const UNMAPPED = new Set<UnmappedBehavior>(['keep', 'blank', 'fallback']);
@@ -95,6 +97,7 @@ const SEPARATORS = new Set<SeparatorChoice>([
   'none',
   'custom',
 ]);
+const OUTPUT_DELIMITERS = new Set<string>(OUTPUT_DELIMITER_CHOICES);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -168,6 +171,18 @@ function readMappings(value: unknown): ValueMapping[] {
       to: readString(entry.to, `Mapping ${index + 1} to`),
     };
   });
+}
+
+function readOutputDelimiter(
+  value: unknown,
+): OutputDelimiterChoice | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string' || !OUTPUT_DELIMITERS.has(value)) {
+    throw new Error(
+      'The output delimiter must be source, comma, semicolon, tab, or pipe.',
+    );
+  }
+  return value as OutputDelimiterChoice;
 }
 
 function readFileSplit(value: unknown): RecipeFileSplit | undefined {
@@ -273,6 +288,7 @@ export function toRecipe(
   headers: string[],
   template: TemplateDraft,
   fileSplit?: RecipeFileSplit | null,
+  outputDelimiter?: OutputDelimiterChoice | null,
 ): TransformationRecipe {
   const recipeColumns: RecipeColumn[] = [];
   for (const column of columns) {
@@ -370,6 +386,9 @@ export function toRecipe(
           },
         }
       : {}),
+    ...(outputDelimiter && outputDelimiter !== 'source'
+      ? { outputDelimiter }
+      : {}),
   };
 }
 
@@ -385,12 +404,16 @@ export function parseRecipe(
       return { error: 'The transformation file has no column list.' };
     }
     const fileSplit = readFileSplit(value.fileSplit);
+    const outputDelimiter = readOutputDelimiter(value.outputDelimiter);
     return {
       recipe: {
         version: RECIPE_VERSION,
         columns: value.columns.map((column, index) => readColumn(column, index)),
         template: readTemplate(value.template),
         ...(fileSplit ? { fileSplit } : {}),
+        ...(outputDelimiter && outputDelimiter !== 'source'
+          ? { outputDelimiter }
+          : {}),
       },
     };
   } catch (error) {

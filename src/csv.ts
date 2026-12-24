@@ -1,5 +1,32 @@
 import { DELIMITERS, type Delimiter } from './types';
 
+export const OUTPUT_DELIMITER_CHOICES = [
+  'source',
+  'comma',
+  'semicolon',
+  'tab',
+  'pipe',
+] as const;
+
+export type OutputDelimiterChoice = (typeof OUTPUT_DELIMITER_CHOICES)[number];
+
+const OUTPUT_DELIMITERS: Record<
+  Exclude<OutputDelimiterChoice, 'source'>,
+  Delimiter
+> = {
+  comma: ',',
+  semicolon: ';',
+  tab: '\t',
+  pipe: '|',
+};
+
+export function resolveOutputDelimiter(
+  choice: OutputDelimiterChoice,
+  sourceDelimiter: Delimiter,
+): Delimiter {
+  return choice === 'source' ? sourceDelimiter : OUTPUT_DELIMITERS[choice];
+}
+
 export function delimiterLabel(delimiter: Delimiter): string {
   switch (delimiter) {
     case ',':

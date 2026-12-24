@@ -4,6 +4,7 @@ import {
   detectDelimiter,
   delimiterLabel,
   parseCsv,
+  resolveOutputDelimiter,
   serializeCsv,
   splitTable,
 } from './csv';
@@ -75,5 +76,15 @@ describe('serializeCsv', () => {
 
   it('names delimiters for the summary', () => {
     expect(delimiterLabel('\t')).toBe('tab');
+  });
+});
+
+describe('resolveOutputDelimiter', () => {
+  it('keeps the source delimiter when the choice is source', () => {
+    expect(resolveOutputDelimiter('source', ';')).toBe(';');
+  });
+
+  it('uses the chosen delimiter instead of the source delimiter', () => {
+    expect(resolveOutputDelimiter('tab', ',')).toBe('\t');
   });
 });

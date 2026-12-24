@@ -22,7 +22,12 @@ import {
   removeColumn,
   validateColumns,
 } from './columns';
-import { delimiterLabel, serializeCsv } from './csv';
+import {
+  delimiterLabel,
+  resolveOutputDelimiter,
+  serializeCsv,
+  type OutputDelimiterChoice,
+} from './csv';
 import { applyRecipe, parseRecipe, toRecipe, type TransformationRecipe } from './recipe';
 import {
   groupValuesForSplit,
@@ -114,6 +119,8 @@ export function App() {
     null,
   );
   const [fileSplit, setFileSplit] = useState<FileSplitChoice | null>(null);
+  const [outputDelimiter, setOutputDelimiter] =
+    useState<OutputDelimiterChoice>('source');
   const [recipeWarnings, setRecipeWarnings] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
@@ -154,11 +161,13 @@ export function App() {
         applied.columns,
         applied.warnings,
       );
+      setOutputDelimiter(stagedRecipe.outputDelimiter ?? 'source');
       setNotice('Applied the imported transformation to this file.');
       setStagedRecipe(null);
     } else {
       setColumns([]);
       setFileSplit(null);
+      setOutputDelimiter('source');
       setRecipeWarnings([]);
       setNotice(null);
     }
@@ -302,14 +311,28 @@ export function App() {
 
   const currentRecipe = (): TransformationRecipe | null => {
     if (parsed && columns.length > 0) {
-      return toRecipe(columns, parsed.headers, templateDraft(), fileSplit);
+      return toRecipe(
+        columns,
+        parsed.headers,
+        templateDraft(),
+        fileSplit,
+        outputDelimiter,
+      );
     }
     return stagedRecipe;
   };
 
   const clearFiles = () => {
     if (parsed && columns.length > 0) {
-      setStagedRecipe(toRecipe(columns, parsed.headers, templateDraft(), fileSplit));
+      setStagedRecipe(
+        toRecipe(
+          columns,
+          parsed.headers,
+          templateDraft(),
+          fileSplit,
+          outputDelimiter,
+        ),
+      );
     }
     source.clear();
     setColumns([]);
@@ -335,7 +358,8 @@ export function App() {
     !source.hasHeader ||
     notice !== null ||
     recipeWarnings.length > 0 ||
-    fileSplit !== null;
+    fileSplit !== null ||
+    outputDelimiter !== 'source';
 
   const resetWorkspace = () => {
     source.reset();
@@ -349,6 +373,7 @@ export function App() {
     setColumnsInRowTemplateOrder(false);
     setStagedRecipe(null);
     setFileSplit(null);
+    setOutputDelimiter('source');
     setRecipeWarnings([]);
     setNotice(null);
     setResetOpen(false);
@@ -387,6 +412,7 @@ export function App() {
       setColumnsInRowTemplateOrder(
         result.recipe.template.columnsInRowTemplateOrder ?? false,
       );
+      setOutputDelimiter(result.recipe.outputDelimiter ?? 'source');
       setErrorMessage(null);
       if (!parsed || parsed.headers.length === 0) {
         setStagedRecipe(result.recipe);
@@ -415,6 +441,10 @@ export function App() {
     };
     reader.readAsText(file);
   };
+
+  const transformedDelimiter = parsed
+    ? resolveOutputDelimiter(outputDelimiter, parsed.delimiter)
+    : ',';
 
   const fullTemplate = () =>
     renderTemplate({
@@ -884,7 +914,7 @@ export function App() {
                 const csv = serializeCsv(
                   transformed.headers,
                   transformed.rows,
-                  parsed.delimiter,
+                  transformedDelimiter,
                 );
                 void copyText(csv.replace(/^\uFEFF/, ''), 'csv');
               }}
@@ -902,7 +932,7 @@ export function App() {
                   serializeCsv(
                     transformed.headers,
                     transformed.rows,
-                    parsed.delimiter,
+                    transformedDelimiter,
                   ),
                   'text/csv;charset=utf-8',
                 );
@@ -925,8 +955,30 @@ export function App() {
               {transformed.rows.length > PREVIEW_ROWS
                 ? `Showing the first ${PREVIEW_ROWS} of ${transformed.rows.length} rows. Copy and download include every row.`
                 : `${transformed.rows.length} data ${transformed.rows.length === 1 ? 'row' : 'rows'}.`}{' '}
-              The download uses {delimiterLabel(parsed.delimiter)} separators.
+              The download uses {delimiterLabel(transformedDelimiter)} separators.
             </p>
+            <div className='field'>
+              <label htmlFor='output-delimiter'>Delimiter</label>
+              <select
+                id='output-delimiter'
+                value={outputDelimiter}
+                onChange={(event) =>
+                  setOutputDelimiter(event.target.value as OutputDelimiterChoice)
+                }
+              >
+                <option value='source'>
+                  Same as source ({delimiterLabel(parsed.delimiter)})
+                </option>
+                <option value='comma'>Comma</option>
+                <option value='semicolon'>Semicolon</option>
+                <option value='tab'>Tab</option>
+                <option value='pipe'>Pipe</option>
+              </select>
+              <small className='help-text'>
+                Used when you copy or download the transformed CSV, and for each
+                split file.
+              </small>
+            </div>
             <div className='table-wrap'>
               <table>
                 <thead>
@@ -994,7 +1046,7 @@ export function App() {
           if (!parsed) return;
           downloadFile(
             group.filename,
-            serializeCsv(group.headers, group.rows, parsed.delimiter),
+            serializeCsv(group.headers, group.rows, transformedDelimiter),
             'text/csv;charset=utf-8',
           );
         }}
@@ -1003,7 +1055,11 @@ export function App() {
           const zip = buildZip(
             splitState.groups.map((group) => ({
               name: group.filename,
-              contents: serializeCsv(group.headers, group.rows, parsed.delimiter),
+              contents: serializeCsv(
+                group.headers,
+                group.rows,
+                transformedDelimiter,
+              ),
             })),
           );
           const bytes = new Uint8Array(zip.byteLength);

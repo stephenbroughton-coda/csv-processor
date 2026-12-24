@@ -257,6 +257,20 @@ describe('transformation recipes', () => {
     });
   });
 
+  it('round-trips an output delimiter with the transformation', () => {
+    const recipe = toRecipe(
+      sampleColumns(),
+      ['code', 'created'],
+      template,
+      null,
+      'tab',
+    );
+    const parsed = parseRecipe(JSON.parse(JSON.stringify(recipe)));
+    expect(parsed).toEqual({ recipe });
+    if (!('recipe' in parsed)) return;
+    expect(parsed.recipe.outputDelimiter).toBe('tab');
+  });
+
   it('still reads a transformation that has no file split', () => {
     const result = parseRecipe({
       version: 1,
