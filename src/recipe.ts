@@ -75,10 +75,17 @@ export type RecipeColumn =
   | RecipeDate
   | RecipeSplit;
 
+export type RecipeFileSplit = {
+  kind: 'source' | 'output';
+  columnName: string;
+  keepColumn: boolean;
+};
+
 export type TransformationRecipe = {
   version: typeof RECIPE_VERSION;
   columns: RecipeColumn[];
   template: TemplateDraft;
+  fileSplit?: RecipeFileSplit;
 };
 
 const UNMAPPED = new Set<UnmappedBehavior>(['keep', 'blank', 'fallback']);
@@ -161,6 +168,20 @@ function readMappings(value: unknown): ValueMapping[] {
       to: readString(entry.to, `Mapping ${index + 1} to`),
     };
   });
+}
+
+function readFileSplit(value: unknown): RecipeFileSplit | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value)) throw new Error('The file split must be an object.');
+  const kind = value.kind;
+  if (kind !== 'source' && kind !== 'output') {
+    throw new Error('The file split kind must be source or output.');
+  }
+  return {
+    kind,
+    columnName: readString(value.columnName, 'File split column'),
+    keepColumn: readBoolean(value.keepColumn, 'File split keep column'),
+  };
 }
 
 function readTemplate(value: unknown): TemplateDraft {
@@ -251,6 +272,7 @@ export function toRecipe(
   columns: ColumnSpec[],
   headers: string[],
   template: TemplateDraft,
+  fileSplit?: RecipeFileSplit | null,
 ): TransformationRecipe {
   const recipeColumns: RecipeColumn[] = [];
   for (const column of columns) {
@@ -339,6 +361,15 @@ export function toRecipe(
     version: RECIPE_VERSION,
     columns: recipeColumns,
     template: { ...template },
+    ...(fileSplit
+      ? {
+          fileSplit: {
+            kind: fileSplit.kind,
+            columnName: fileSplit.columnName,
+            keepColumn: fileSplit.keepColumn,
+          },
+        }
+      : {}),
   };
 }
 
@@ -353,11 +384,13 @@ export function parseRecipe(
     if (!Array.isArray(value.columns)) {
       return { error: 'The transformation file has no column list.' };
     }
+    const fileSplit = readFileSplit(value.fileSplit);
     return {
       recipe: {
         version: RECIPE_VERSION,
         columns: value.columns.map((column, index) => readColumn(column, index)),
         template: readTemplate(value.template),
+        ...(fileSplit ? { fileSplit } : {}),
       },
     };
   } catch (error) {

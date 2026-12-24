@@ -240,4 +240,30 @@ describe('transformation recipes', () => {
     });
     expect('error' in result ? result.error : '').toMatch(/unknown kind/);
   });
+
+  it('round-trips a file split with the transformation', () => {
+    const recipe = toRecipe(sampleColumns(), ['code', 'created'], template, {
+      kind: 'output',
+      columnName: 'label',
+      keepColumn: false,
+    });
+    const parsed = parseRecipe(JSON.parse(JSON.stringify(recipe)));
+    expect(parsed).toEqual({ recipe });
+    if (!('recipe' in parsed)) return;
+    expect(parsed.recipe.fileSplit).toEqual({
+      kind: 'output',
+      columnName: 'label',
+      keepColumn: false,
+    });
+  });
+
+  it('still reads a transformation that has no file split', () => {
+    const result = parseRecipe({
+      version: 1,
+      columns: [],
+      template,
+    });
+    if (!('recipe' in result)) throw new Error(result.error);
+    expect(result.recipe.fileSplit).toBeUndefined();
+  });
 });

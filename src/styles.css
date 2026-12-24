@@ -568,6 +568,10 @@ code {
   margin-bottom: 10px;
 }
 
+.split-files-table td:last-child {
+  text-align: right;
+}
+
 .table-wrap {
   overflow: auto;
   max-height: 420px;

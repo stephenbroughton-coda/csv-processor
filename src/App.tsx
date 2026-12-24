@@ -6,6 +6,7 @@ import { DateColumnEditor } from './DateColumnEditor';
 import { MappedColumnEditor } from './MappedColumnEditor';
 import { SourceFileSection } from './SourceFileSection';
 import { SplitColumnEditor } from './SplitColumnEditor';
+import { SplitFilesSection } from './SplitFilesSection';
 import {
   addAllSourceColumns,
   addConstantColumn,
@@ -23,6 +24,14 @@ import {
 } from './columns';
 import { delimiterLabel, serializeCsv } from './csv';
 import { applyRecipe, parseRecipe, toRecipe, type TransformationRecipe } from './recipe';
+import {
+  groupValuesForSplit,
+  restoreFileSplit,
+  splitTransformedFile,
+  splitZipFilename,
+  type FileSplitChoice,
+} from './splitFiles';
+import { buildZip } from './zip';
 import type { CombinedSources } from './sources';
 import {
   columnsMissingFromRowTemplate,
@@ -42,8 +51,7 @@ function baseName(fileName: string): string {
   return trimmed || 'export';
 }
 
-function downloadFile(filename: string, contents: string, mime: string) {
-  const blob = new Blob([contents], { type: mime });
+function downloadBlob(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -52,6 +60,10 @@ function downloadFile(filename: string, contents: string, mime: string) {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+function downloadFile(filename: string, contents: string, mime: string) {
+  downloadBlob(filename, new Blob([contents], { type: mime }));
 }
 
 function kindLabel(column: ColumnSpec): string {
@@ -101,11 +113,31 @@ export function App() {
   const [stagedRecipe, setStagedRecipe] = useState<TransformationRecipe | null>(
     null,
   );
+  const [fileSplit, setFileSplit] = useState<FileSplitChoice | null>(null);
   const [recipeWarnings, setRecipeWarnings] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const copyTimer = useRef<number | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
+
+  const applyFileSplit = (
+    recipe: TransformationRecipe,
+    headers: string[],
+    dataRows: string[][],
+    columns: ColumnSpec[],
+    warnings: string[],
+  ) => {
+    const transformed = applyTransform(dataRows, columns);
+    const restored = restoreFileSplit(
+      recipe.fileSplit,
+      headers,
+      transformed.headers,
+    );
+    setFileSplit(restored.choice);
+    setRecipeWarnings(
+      restored.warning ? [...warnings, restored.warning] : warnings,
+    );
+  };
 
   const applyStagedRecipe = (table: CombinedSources) => {
     if (stagedRecipe) {
@@ -115,11 +147,18 @@ export function App() {
         table.dataRows.length,
       );
       setColumns(applied.columns);
-      setRecipeWarnings(applied.warnings);
+      applyFileSplit(
+        stagedRecipe,
+        table.headers,
+        table.dataRows,
+        applied.columns,
+        applied.warnings,
+      );
       setNotice('Applied the imported transformation to this file.');
       setStagedRecipe(null);
     } else {
       setColumns([]);
+      setFileSplit(null);
       setRecipeWarnings([]);
       setNotice(null);
     }
@@ -132,6 +171,7 @@ export function App() {
   useEffect(() => {
     if (!parsed) {
       setColumns((current) => (current.length === 0 ? current : []));
+      setFileSplit(null);
       return;
     }
     setColumns((current) =>
@@ -153,6 +193,51 @@ export function App() {
     () => validateColumns(columns, parsed?.headers.length ?? 0),
     [columns, parsed],
   );
+
+  useEffect(() => {
+    if (!parsed || !fileSplit) return;
+    const available =
+      fileSplit.kind === 'source'
+        ? parsed.headers.includes(fileSplit.columnName)
+        : transformed.headers.includes(fileSplit.columnName);
+    if (available) return;
+    setFileSplit(null);
+    setNotice(
+      `The split column "${fileSplit.columnName}" is no longer available.`,
+    );
+  }, [parsed, fileSplit, transformed.headers]);
+
+  const splitState = useMemo(() => {
+    if (!parsed || !fileSplit || validation.errors.length > 0) {
+      return {
+        groups: [] as ReturnType<typeof splitTransformedFile>,
+        canKeepColumn: false,
+        error: null as string | null,
+      };
+    }
+    const resolved = groupValuesForSplit({
+      choice: fileSplit,
+      sourceHeaders: parsed.headers,
+      sourceRows: parsed.dataRows,
+      outputHeaders: transformed.headers,
+      outputRows: transformed.rows,
+    });
+    if ('error' in resolved) {
+      return { groups: [], canKeepColumn: false, error: resolved.error };
+    }
+    return {
+      groups: splitTransformedFile({
+        baseName: baseName(fileName),
+        headers: transformed.headers,
+        rows: transformed.rows,
+        groupValues: resolved.values,
+        keepColumn: fileSplit.keepColumn && resolved.canKeepColumn,
+        outputColumnName: resolved.outputColumnName,
+      }),
+      canKeepColumn: resolved.canKeepColumn,
+      error: null,
+    };
+  }, [parsed, fileSplit, validation.errors.length, transformed, fileName]);
 
   const templatePreview = useMemo(() => {
     if (!parsed || validation.errors.length > 0) {
@@ -215,12 +300,20 @@ export function App() {
     columnsInRowTemplateOrder,
   });
 
+  const currentRecipe = (): TransformationRecipe | null => {
+    if (parsed && columns.length > 0) {
+      return toRecipe(columns, parsed.headers, templateDraft(), fileSplit);
+    }
+    return stagedRecipe;
+  };
+
   const clearFiles = () => {
     if (parsed && columns.length > 0) {
-      setStagedRecipe(toRecipe(columns, parsed.headers, templateDraft()));
+      setStagedRecipe(toRecipe(columns, parsed.headers, templateDraft(), fileSplit));
     }
     source.clear();
     setColumns([]);
+    setFileSplit(null);
     setErrorMessage(null);
   };
 
@@ -241,7 +334,8 @@ export function App() {
     source.delimiterChoice !== 'auto' ||
     !source.hasHeader ||
     notice !== null ||
-    recipeWarnings.length > 0;
+    recipeWarnings.length > 0 ||
+    fileSplit !== null;
 
   const resetWorkspace = () => {
     source.reset();
@@ -254,16 +348,14 @@ export function App() {
     setCustomSeparator('');
     setColumnsInRowTemplateOrder(false);
     setStagedRecipe(null);
+    setFileSplit(null);
     setRecipeWarnings([]);
     setNotice(null);
     setResetOpen(false);
   };
 
   const exportTransformation = () => {
-    const recipe =
-      parsed && columns.length > 0
-        ? toRecipe(columns, parsed.headers, templateDraft())
-        : stagedRecipe;
+    const recipe = currentRecipe();
     if (!recipe) return;
     downloadFile(
       `${baseName(fileName || 'transformation')}.transformation.json`,
@@ -308,7 +400,13 @@ export function App() {
         parsed.dataRows.length,
       );
       setColumns(applied.columns);
-      setRecipeWarnings(applied.warnings);
+      applyFileSplit(
+        result.recipe,
+        parsed.headers,
+        parsed.dataRows,
+        applied.columns,
+        applied.warnings,
+      );
       setStagedRecipe(null);
       setNotice('Applied the imported transformation to this file.');
     };
@@ -863,9 +961,68 @@ export function App() {
         )}
       </section>
 
+      <SplitFilesSection
+        ready={canWriteFile && transformed.headers.length > 0}
+        sourceHeaders={parsed?.headers ?? []}
+        outputHeaders={transformed.headers}
+        choice={fileSplit}
+        canKeepColumn={splitState.canKeepColumn}
+        groups={splitState.groups}
+        zipName={splitZipFilename(baseName(fileName || 'export'))}
+        onChoiceChange={(next) => {
+          if (!next || !parsed) {
+            setFileSplit(next);
+            return;
+          }
+          const resolved = groupValuesForSplit({
+            choice: next,
+            sourceHeaders: parsed.headers,
+            sourceRows: parsed.dataRows,
+            outputHeaders: transformed.headers,
+            outputRows: transformed.rows,
+          });
+          if ('error' in resolved) {
+            setFileSplit(null);
+            return;
+          }
+          setFileSplit({
+            ...next,
+            keepColumn: resolved.canKeepColumn ? next.keepColumn : false,
+          });
+        }}
+        onDownloadGroup={(group) => {
+          if (!parsed) return;
+          downloadFile(
+            group.filename,
+            serializeCsv(group.headers, group.rows, parsed.delimiter),
+            'text/csv;charset=utf-8',
+          );
+        }}
+        onDownloadZip={() => {
+          if (!parsed) return;
+          const zip = buildZip(
+            splitState.groups.map((group) => ({
+              name: group.filename,
+              contents: serializeCsv(group.headers, group.rows, parsed.delimiter),
+            })),
+          );
+          const bytes = new Uint8Array(zip.byteLength);
+          bytes.set(zip);
+          downloadBlob(
+            splitZipFilename(baseName(fileName)),
+            new Blob([bytes], { type: 'application/zip' }),
+          );
+        }}
+      />
+      {splitState.error && (
+        <div className='error-banner' role='alert'>
+          {splitState.error}
+        </div>
+      )}
+
       <section className='card'>
         <div className='section-title-row'>
-          <h2>4. Template</h2>
+          <h2>5. Template</h2>
           <div className='button-group'>
             <button
               type='button'
