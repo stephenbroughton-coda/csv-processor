@@ -22,7 +22,7 @@ Other scripts:
 
 ## How to use
 
-1. Drop a CSV onto the page. The delimiter and header row are detected, and you can correct either one. Drop more CSVs to add their rows. Each one needs the same delimiter, number of columns, and headers as the loaded file, or it is turned away with the reason.
+1. Drop a CSV or XLSX file onto the page. An XLSX file is read from its first sheet, as if it were a CSV. The delimiter and header row are detected, and you can correct either one. Drop more CSV or XLSX files to add their rows. Each one needs the same delimiter, number of columns, and headers as the loaded file, or it is turned away with the reason.
 2. Choose which source columns to list, or add them all. Reorder columns, rename them, or uncheck some to leave them out of the transformed file.
 3. Add columns:
    - **UUID** writes a new id on every row. Those ids stay put until you regenerate them or load the file again.

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import { detectDelimiter, parseCsv, splitTable } from './csv';
+import { readSourceFile } from './readSourceFile';
 import {
   combineSources,
   sourceFormatProblem,
@@ -26,19 +27,6 @@ type Options = {
   onFirstLoad: (table: CombinedSources) => void;
 };
 
-async function readSourceFile(file: File): Promise<SourceFile | { error: string }> {
-  let text: string;
-  try {
-    text = await file.text();
-  } catch {
-    return { error: `Could not read ${file.name}.` };
-  }
-  if (text.includes('\u0000')) {
-    return { error: `${file.name} does not look like a text CSV.` };
-  }
-  return { name: file.name, text };
-}
-
 export function useSourceFiles({ onFirstLoad }: Options) {
   const [files, setFiles] = useState<SourceFile[]>([]);
   const [loadId, setLoadId] = useState(0);
@@ -57,7 +45,9 @@ export function useSourceFiles({ onFirstLoad }: Options) {
 
   const addFiles = async (incoming: File[]) => {
     if (incoming.length === 0) return;
-    const results = await Promise.all(incoming.map(readSourceFile));
+    const results = await Promise.all(
+      incoming.map((file) => readSourceFile(file, parsed?.delimiter)),
+    );
     const firstLoad = !parsed;
     let format: SourceFormat | null = parsed
       ? {

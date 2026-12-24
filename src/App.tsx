@@ -417,7 +417,7 @@ export function App() {
       if (!parsed || parsed.headers.length === 0) {
         setStagedRecipe(result.recipe);
         setRecipeWarnings([]);
-        setNotice('Transformation imported. It will apply to the next CSV.');
+        setNotice('Transformation imported. It will apply to the next file.');
         return;
       }
       const applied = applyRecipe(
@@ -465,8 +465,9 @@ export function App() {
         <div>
           <h1>CSV Processor</h1>
           <p className='subtitle'>
-            Upload a CSV, reshape the columns, and build a text template from the
-            result. The file stays in this browser. Nothing is uploaded.
+            Upload a CSV or XLSX file, reshape the columns, and build a text
+            template from the result. The file stays in this browser. Nothing is
+            uploaded.
           </p>
         </div>
         <button
@@ -539,8 +540,8 @@ export function App() {
         )}
         {!parsed || parsed.headers.length === 0 ? (
           <p className='empty-state'>
-            Upload a CSV to name, reorder, and extend its columns. An imported
-            transformation applies to the next file.
+            Upload a CSV or XLSX file to name, reorder, and extend its columns.
+            An imported transformation applies to the next file.
           </p>
         ) : (
           <>
@@ -556,7 +557,7 @@ export function App() {
               another pattern. A split column gives the earlier rows one value
               and the rest another, either as two fixed values or as two
               mappings of another column. Removing the files and uploading a
-              new CSV applies this setup by column name.
+              new file applies this setup by column name.
             </p>
             <div className='presets'>
               <span>Source columns</span>

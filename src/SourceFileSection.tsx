@@ -33,7 +33,7 @@ export function SourceFileSection({ source, onRemoveFile, onRemoveAll }: Props) 
         <input
           type='file'
           multiple
-          accept='.csv,text/csv,.tsv,text/tab-separated-values,.txt,text/plain'
+          accept='.csv,text/csv,.tsv,text/tab-separated-values,.txt,text/plain,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
           onChange={(event) => {
             const chosen = Array.from(event.target.files ?? []);
             event.target.value = '';
@@ -42,18 +42,19 @@ export function SourceFileSection({ source, onRemoveFile, onRemoveAll }: Props) 
         />
         {loaded ? (
           <>
-            <strong>Drop another CSV here to add its rows</strong>
+            <strong>Drop another CSV or XLSX file here to add its rows</strong>
             <span>
               It needs the same delimiter, number of columns, and headers as the
-              loaded file.
+              loaded file. An XLSX file uses its first sheet.
             </span>
           </>
         ) : (
           <>
-            <strong>Drop a CSV here, or click to choose a file</strong>
+            <strong>Drop a CSV or XLSX file here, or click to choose a file</strong>
             <span>
               Comma, semicolon, tab, and pipe separators are detected here.
-              Several files with the same format are combined.
+              An XLSX file is read from its first sheet. Several files with the
+              same format are combined.
             </span>
           </>
         )}
