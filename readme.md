@@ -2,6 +2,8 @@
 
 A local page for reshaping a CSV and turning the result into text, such as PostgreSQL `INSERT` statements. Parsing, mapping, and template rendering all happen in the browser. The file is not uploaded.
 
+The built app is published at [https://stephenbroughton-coda.github.io/csv-processor/](https://stephenbroughton-coda.github.io/csv-processor/). Pushes to `main` rebuild and deploy that site.
+
 ## Getting started
 
 ```bash
